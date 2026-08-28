@@ -123,6 +123,9 @@ struct RayContext {
 	const Box3DQueryFilter3D* filter = nullptr;
 	bool hit_from_inside = false;
 	bool has_hit = false;
+	// Keep searching past a hit the cast already begins touching. Only character motion
+	// wants this -- see _body_test_motion.
+	bool skip_initial_contact = false;
 	b3ShapeId shape_id = b3_nullShapeId;
 	b3Pos point{};
 	b3Vec3 normal{};
@@ -135,6 +138,15 @@ float cast_result_fcn(b3ShapeId p_shape_id, b3Pos p_point, b3Vec3 p_normal, floa
 	const b3BodyId body_id = b3Shape_GetBody(p_shape_id);
 	Box3DShapedObjectImpl3D* object = nullptr;
 	if (!should_report(b3Body_GetUserData(body_id), *ctx->filter, object)) {
+		return -1.0f;
+	}
+
+	// A hit the cast BEGINS touching comes back as fraction 0 with a zero normal: there is
+	// no time of impact to take a normal at. Such a hit cannot be described to a caller
+	// that needs a surface direction, and worse, taking it ENDS the cast at zero -- so
+	// everything genuinely in the way further along is never seen. Returning -1 drops this
+	// shape and lets the cast carry on; returning the fraction would stop here.
+	if (ctx->skip_initial_contact && p_fraction <= 0.0f && !b3_to_godot(p_normal).is_normalized()) {
 		return -1.0f;
 	}
 
@@ -427,36 +439,120 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	p_result->collision_unsafe_fraction = 1.0f;
 	p_result->collision_count = 0;
 
-	if (p_body.get_shape_count() == 0) {
+	// A DISABLED SHAPE IS NOT A SHAPE. Everywhere else in the backend honours that -- a
+	// disabled instance has no b3Shape in the world at all -- but this query builds its
+	// own proxy from the body's shape list rather than from the world, so it has to check.
+	//
+	// Taking shape 0 unconditionally means a CharacterBody3D whose collider was disabled
+	// still collides with everything, while the same body is invisible to every ray, area
+	// and contact in the game. Turning a collider off is how a game says "pass through
+	// this" -- a noclip mode, a ghost, a dash -- and none of it works.
+	int32_t motion_shape = -1;
+	for (int32_t i = 0; i < p_body.get_shape_count(); i++) {
+		if (!p_body.is_shape_disabled(i) && p_body.get_shape(i) != nullptr) {
+			motion_shape = i;
+			break;
+		}
+	}
+	if (motion_shape < 0) {
+		// Nothing solid left: the whole motion is unobstructed, which is the point.
 		p_result->travel = p_motion;
 		p_result->remainder = Vector3();
 		return false;
 	}
 
-	Box3DShapeImpl3D* first_shape = p_body.get_shape(0);
-	if (first_shape == nullptr) {
-		p_result->travel = p_motion;
-		p_result->remainder = Vector3();
-		return false;
-	}
+	Box3DShapeImpl3D* first_shape = p_body.get_shape(motion_shape);
 
 	Box3DQueryFilter3D filter;
 	filter.set_collision_mask(p_body.get_collision_mask());
 	filter.exclude.insert(p_body.get_rid());
 
-	const Box3DShapeProxy3D shape_proxy(first_shape, p_transform * p_body.get_shape_transform(0));
+	const Box3DShapeProxy3D shape_proxy(first_shape, p_transform * p_body.get_shape_transform(motion_shape));
 	if (!shape_proxy.is_supported()) {
 		p_result->travel = p_motion;
 		p_result->remainder = Vector3();
 		return false;
 	}
 
+	// A CHARACTER IS ALWAYS TOUCHING ITS FLOOR, AND THAT COSTS TWO SEPARATE FIXES.
+	//
+	// Every frame's motion cast therefore begins in contact, and a cast that begins in
+	// contact has no time of impact -- Box3D answers fraction 0 with a zero normal. Both
+	// obvious ways to handle that one degenerate answer are wrong: pass it through and
+	// slide() errors and ignores the surface; invent a normal opposing the motion and
+	// slide() cancels the motion to exactly zero, pinning the character silently.
+	//
+	// move_and_slide issues SEVERAL casts per frame, and they fail differently, which is
+	// why one fix is not enough:
+	//
+	//   1. the cast carrying gravity, motion (vx, -vy, 0). BACKING THE CAST OFF fixes
+	//      this one: start it a hair behind the motion and the floor becomes an ordinary
+	//      hit at a small positive fraction with its real normal (measured: fraction
+	//      0.127, normal +Y, where it was 0 and zero).
+	//   2. the SLID REMAINDER, motion (vx, 0, 0), purely horizontal. Backing off along
+	//      the motion moves the capsule sideways and cannot lift it off the floor, so
+	//      this one still begins in contact -- and taking that hit ends the cast at
+	//      fraction 0, so the wall two centimetres ahead is never seen. The character
+	//      walks through everything. SKIPPING degenerate hits (skip_initial_contact,
+	//      above) is what fixes this one.
+	//
+	// Each fix alone produces a different, plausible-looking bug: back-off alone walks
+	// through walls, skip alone falls through floors. Both are needed, and a test for
+	// each -- character_move_test and character_blocked_test.
+	//
+	// The proxy's points are relative to the cast origin, so moving the origin moves the
+	// whole shape. Fractions then come back along the LENGTHENED path and have to be
+	// remapped onto the caller's motion, or every travel/remainder is off by the back-off.
+	const real_t motion_length = p_motion.length();
+	const Vector3 back_off_dir = motion_length > 0.0f ? p_motion / motion_length : Vector3();
+	const real_t back_off = MAX((real_t)p_margin, (real_t)0.01);
+
 	RayContext context;
 	context.filter = &filter;
+	context.skip_initial_contact = true;
 
-	b3World_CastShape(space->get_world_id(), b3Vec3_zero, &shape_proxy.get_proxy(), godot_to_b3(p_motion), filter.filter, cast_result_fcn, &context);
+	b3World_CastShape(
+			space->get_world_id(),
+			godot_to_b3(-back_off_dir * back_off),
+			&shape_proxy.get_proxy(),
+			godot_to_b3(p_motion + back_off_dir * back_off),
+			filter.filter,
+			cast_result_fcn,
+			&context);
 
 	if (!context.has_hit) {
+		p_result->travel = p_motion;
+		p_result->remainder = Vector3();
+		return false;
+	}
+
+	// Remap: the hit sits at context.fraction along (motion + back_off), measured from
+	// back_off behind the caller's start.
+	if (motion_length > 0.0f) {
+		const real_t travelled = context.fraction * (motion_length + back_off) - back_off;
+		context.fraction = (float)CLAMP(travelled / motion_length, (real_t)0.0, (real_t)1.0);
+	} else {
+		context.fraction = 0.0f;
+	}
+
+	// GODOT REQUIRES A UNIT NORMAL HERE AND DOES NOT CHECK. move_and_slide() feeds this
+	// straight to Vector3::slide(), and there is no safe way to be vague about it:
+	//
+	//   - a ZERO normal makes slide() print "must be normalized" every frame and return
+	//     the motion unchanged, so the character walks through what it is touching;
+	//   - a normal OPPOSING the motion (the obvious guess for "something is in the way")
+	//     makes slide() cancel the motion to exactly zero, and the character is pinned to
+	//     the spot holding a direction key, silently. That is worse, because nothing is
+	//     printed and the fault looks like broken input.
+	//
+	// So the normal is never invented. The cast above refuses hits it cannot describe
+	// (skip_initial_contact) and carries on to one it can, which is what makes standing
+	// on a floor -- a permanent zero-fraction contact -- not read as an obstruction. If a
+	// reported hit still has no usable normal, report NO collision rather than a wrong
+	// one, and note that returning true with collision_count == 0 is not a way to say
+	// that: Godot reads collisions[0] and trips an out-of-bounds error.
+	const Vector3 normal = b3_to_godot(context.normal);
+	if (!normal.is_normalized()) {
 		p_result->travel = p_motion;
 		p_result->remainder = Vector3();
 		return false;
@@ -472,10 +568,10 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	if (other != nullptr && p_max_collisions > 0) {
 		PhysicsServer3DExtensionMotionCollision& collision = p_result->collisions[0];
 		collision.position = b3_to_godot(context.point);
-		collision.normal = b3_to_godot(context.normal);
+		collision.normal = normal;
 		collision.collider = other->get_rid();
 		collision.collider_id = other->get_instance_id();
-		collision.collider_shape = 0;
+		collision.collider_shape = b3_get_shape_index(context.shape_id);
 		collision.depth = 0.0f;
 		p_result->collision_count = 1;
 	}
