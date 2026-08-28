@@ -39,6 +39,8 @@ b3ShapeId create_box3d_shape(
 	const bool is_concave = (type == PhysicsServer3D::SHAPE_CONCAVE_POLYGON || type == PhysicsServer3D::SHAPE_HEIGHTMAP);
 
 	b3ShapeDef def = b3DefaultShapeDef();
+	// The shape's INDEX inside its owning object, not a pointer to anything -- see
+	// b3_set_shape_index in type_conversions.hpp for why a pointer cannot survive here.
 	def.userData = p_user_data;
 	def.filter = godot_to_b3_filter(p_layer, p_mask);
 	def.isSensor = p_is_sensor;
@@ -343,8 +345,21 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 	if (p_instance.has_shape_id() || !has_body_id()) {
 		return;
 	}
-	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), &p_instance, _get_shape_friction(), _get_shape_restitution());
+	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), (void*)(uintptr_t)p_instance.get_index(), _get_shape_friction(), _get_shape_restitution());
 	p_instance.set_shape_id(shape_id);
+}
+
+void Box3DShapedObjectImpl3D::_stamp_shape_indices(uint32_t p_from) {
+	// Godot addresses shapes by index, so Box3D has to be able to give the index back
+	// from a bare b3ShapeId. remove_shape() renumbers every instance after the hole; this
+	// pushes that renumbering through to the shapes themselves. Miss it and a body that
+	// has ever lost a shape reports stale indices for the rest of its life -- which
+	// presents as a ray hitting the right body and the wrong part of it.
+	for (uint32_t i = p_from; i < shapes.size(); i++) {
+		if (shapes[i].has_shape_id()) {
+			b3_set_shape_index(shapes[i].get_shape_id(), i);
+		}
+	}
 }
 
 void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_instance) {

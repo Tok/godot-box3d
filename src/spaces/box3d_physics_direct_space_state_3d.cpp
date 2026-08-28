@@ -369,7 +369,7 @@ bool Box3DPhysicsDirectSpaceState3D::_rest_info(
 	p_info->normal = b3_to_godot(context.normal);
 	p_info->rid = object->get_rid();
 	p_info->collider_id = object->get_instance_id();
-	p_info->shape = 0;
+	p_info->shape = b3_get_shape_index(context.shape_id);
 
 	auto* body = dynamic_cast<Box3DBodyImpl3D*>(object);
 	if (body != nullptr) {

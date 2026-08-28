@@ -24,6 +24,11 @@ struct Box3DContactPoint3D {
 	Vector3 collider_velocity;
 	RID collider_rid;
 	uint64_t collider_instance_id = 0;
+	// Which shape of each body the contact sits on. Godot exposes both through
+	// PhysicsDirectBodyState3D, and they are only interesting on a multi-shape body --
+	// which is exactly the case a caller asks the question in.
+	int32_t local_shape = 0;
+	int32_t collider_shape = 0;
 };
 
 // RigidBody-facing wrapper: static/kinematic/dynamic bodies. Box3D requires a valid world

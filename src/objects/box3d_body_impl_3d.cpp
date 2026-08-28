@@ -428,6 +428,8 @@ void Box3DBodyImpl3D::refresh_contacts() {
 				Box3DContactPoint3D contact;
 				contact.local_position = b3_to_godot(self_point);
 				contact.local_normal = normal;
+				contact.local_shape = b3_get_shape_index(self_is_a ? pair.shapeIdA : pair.shapeIdB);
+				contact.collider_shape = b3_get_shape_index(self_is_a ? pair.shapeIdB : pair.shapeIdA);
 				// totalNormalImpulse covers every sub-step; normalImpulse is only the last.
 				contact.impulse = normal * (real_t)point.totalNormalImpulse;
 				contact.local_velocity = b3_to_godot(b3Body_GetWorldPointVelocity(body_id, self_point));

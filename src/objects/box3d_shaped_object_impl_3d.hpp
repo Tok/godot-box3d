@@ -84,8 +84,23 @@ protected:
 
 	b3BodyId body_id = b3_nullBodyId;
 
+	// Does this object sweep to a new transform rather than teleport to it? Only
+	// kinematic bodies do; areas and static bodies never.
+	virtual bool _is_kinematic() const { return false; }
+
+	// Records that a kinematic target was handed to the solver this step.
+	virtual void _mark_kinematic_target() {}
+
+	// Raised when this object's transform is set from OUTSIDE the solver. Areas have no
+	// state to sync and do nothing; a body marks itself for the next flush.
+	virtual void _notify_state_sync() {}
+
 private:
 	void _create_shape_instance(Box3DShapeInstance3D& p_instance);
+
+	// Push the instances' own indices through to their live b3Shapes, from p_from onward.
+	// Called after anything renumbers the vector.
+	void _stamp_shape_indices(uint32_t p_from = 0);
 
 	void _destroy_shape_instance(Box3DShapeInstance3D& p_instance);
 
