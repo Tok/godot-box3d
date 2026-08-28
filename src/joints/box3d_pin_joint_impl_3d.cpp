@@ -1,6 +1,7 @@
 #include "box3d_pin_joint_impl_3d.hpp"
 
 #include <box3d/box3d.h>
+#include <cmath>
 
 Box3DPinJointImpl3D::Box3DPinJointImpl3D(
 		Box3DBodyImpl3D* p_body_a,
@@ -51,7 +52,12 @@ void Box3DPinJointImpl3D::set_param(Param p_param, real_t p_value) {
 			break;
 		case PhysicsServer3D::PIN_JOINT_IMPULSE_CLAMP:
 			impulse_clamp = p_value;
-			WARN_PRINT_ONCE("Box3D: PinJoint3D's IMPULSE_CLAMP parameter has no Box3D equivalent and is ignored.");
+			// The engine flushes defaults on bind, so only a non-default
+			// value is a real request. Default 0 per
+			// scene/3d/physics/joints/pin_joint_3d.cpp.
+			if (std::abs(p_value) > (real_t)0.001) {
+				WARN_PRINT_ONCE("Box3D: PinJoint3D's IMPULSE_CLAMP parameter has no Box3D equivalent and is ignored.");
+			}
 			break;
 		default:
 			break;

@@ -1,6 +1,7 @@
 #include "box3d_hinge_joint_impl_3d.hpp"
 
 #include <box3d/box3d.h>
+#include <cmath>
 
 Box3DHingeJointImpl3D::Box3DHingeJointImpl3D(
 		Box3DBodyImpl3D* p_body_a,
@@ -51,10 +52,21 @@ real_t Box3DHingeJointImpl3D::get_param(Param p_param) const {
 }
 
 void Box3DHingeJointImpl3D::set_param(Param p_param, real_t p_value) {
+	// Warn only when a value DIFFERS from the node's default. Godot flushes
+	// every HingeJoint3D param to the server the moment the joint binds
+	// (Joint3D::set_node_b), defaults included, so an unconditional warning
+	// fires four times per hinge: a scene with a few dozen hinged doors gets
+	// hundreds of backtraced log lines about parameters nobody set. A
+	// non-default value is someone actually asking for the missing feature,
+	// and only that is worth a line. Defaults per
+	// scene/3d/physics/joints/hinge_joint_3d.cpp:
+	// BIAS 0.3, LIMIT_BIAS 0.3, LIMIT_SOFTNESS 0.9, LIMIT_RELAXATION 1.0.
 	switch (p_param) {
 		case PhysicsServer3D::HINGE_JOINT_BIAS:
 			bias = p_value;
-			WARN_PRINT_ONCE("Box3D: HingeJoint3D's BIAS parameter has no Box3D equivalent and is ignored.");
+			if (std::abs(p_value - (real_t)0.3) > (real_t)0.001) {
+				WARN_PRINT_ONCE("Box3D: HingeJoint3D's BIAS parameter has no Box3D equivalent and is ignored.");
+			}
 			break;
 		case PhysicsServer3D::HINGE_JOINT_LIMIT_UPPER:
 			limit_upper = p_value;
@@ -66,15 +78,21 @@ void Box3DHingeJointImpl3D::set_param(Param p_param, real_t p_value) {
 			break;
 		case PhysicsServer3D::HINGE_JOINT_LIMIT_BIAS:
 			limit_bias = p_value;
-			WARN_PRINT_ONCE("Box3D: HingeJoint3D's LIMIT_BIAS parameter has no Box3D equivalent and is ignored.");
+			if (std::abs(p_value - (real_t)0.3) > (real_t)0.001) {
+				WARN_PRINT_ONCE("Box3D: HingeJoint3D's LIMIT_BIAS parameter has no Box3D equivalent and is ignored.");
+			}
 			break;
 		case PhysicsServer3D::HINGE_JOINT_LIMIT_SOFTNESS:
 			limit_softness = p_value;
-			WARN_PRINT_ONCE("Box3D: HingeJoint3D's LIMIT_SOFTNESS parameter has no Box3D equivalent and is ignored.");
+			if (std::abs(p_value - (real_t)0.9) > (real_t)0.001) {
+				WARN_PRINT_ONCE("Box3D: HingeJoint3D's LIMIT_SOFTNESS parameter has no Box3D equivalent and is ignored.");
+			}
 			break;
 		case PhysicsServer3D::HINGE_JOINT_LIMIT_RELAXATION:
 			limit_relaxation = p_value;
-			WARN_PRINT_ONCE("Box3D: HingeJoint3D's LIMIT_RELAXATION parameter has no Box3D equivalent and is ignored.");
+			if (std::abs(p_value - (real_t)1.0) > (real_t)0.001) {
+				WARN_PRINT_ONCE("Box3D: HingeJoint3D's LIMIT_RELAXATION parameter has no Box3D equivalent and is ignored.");
+			}
 			break;
 		case PhysicsServer3D::HINGE_JOINT_MOTOR_TARGET_VELOCITY:
 			motor_target_velocity = p_value;
