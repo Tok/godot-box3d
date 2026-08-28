@@ -71,7 +71,9 @@ public:
 
 	void register_body(Box3DBodyImpl3D* p_body) { bodies.insert(p_body); }
 
-	void unregister_body(Box3DBodyImpl3D* p_body) { bodies.erase(p_body); }
+	// Out-of-line: also purges the body from every area's overlap map, and the
+	// area type is only forward-declared here.
+	void unregister_body(Box3DBodyImpl3D* p_body);
 
 	void register_area(Box3DAreaImpl3D* p_area) { areas.insert(p_area); }
 

@@ -95,6 +95,13 @@ public:
 
 	const HashMap<Box3DShapedObjectImpl3D*, int32_t>& get_overlaps() const { return overlaps; }
 
+	// Forget an object outright, whatever its pair count — for when the object is
+	// being destroyed or leaves the space, i.e. paths where no end-overlap event
+	// will ever arrive from the solver. Without this, `overlaps` keeps freed
+	// pointers and compute_area_overrides reads them (use-after-free plus wrong
+	// gravity/damping when the allocator recycles the address).
+	void purge_overlap(Box3DShapedObjectImpl3D* p_other) { overlaps.erase(p_other); }
+
 protected:
 	b3BodyId _create_body_id(b3WorldId p_world_id) override;
 

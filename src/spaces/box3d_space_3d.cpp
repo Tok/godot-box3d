@@ -87,6 +87,19 @@ void Box3DSpace3D::set_default_area(Box3DAreaImpl3D* p_area) {
 	default_area = p_area;
 }
 
+void Box3DSpace3D::unregister_body(Box3DBodyImpl3D* p_body) {
+	bodies.erase(p_body);
+	// A body leaving the space (freed, or moved to another space) generates no
+	// end-overlap event, so every area that was touching it must forget it here
+	// or hold a freed pointer forever -- compute_area_overrides reads that map.
+	for (Box3DAreaImpl3D* area : areas) {
+		area->purge_overlap(p_body);
+	}
+	if (default_area != nullptr) {
+		default_area->purge_overlap(p_body);
+	}
+}
+
 void Box3DSpace3D::step(float p_step) {
 	last_step = p_step;
 
