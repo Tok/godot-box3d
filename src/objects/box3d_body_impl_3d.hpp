@@ -185,6 +185,16 @@ public:
 protected:
 	b3BodyId _create_body_id(b3WorldId p_world_id) override;
 
+	bool _is_kinematic() const override { return mode == PhysicsServer3D::BODY_MODE_KINEMATIC; }
+
+	void _mark_kinematic_target() override { kinematic_target_set = true; }
+
+	void _notify_state_sync() override {
+		if (state_sync_callback.is_valid()) {
+			state_sync_pending = true;
+		}
+	}
+
 	float _get_shape_friction() const override { return (float)friction; }
 
 	float _get_shape_restitution() const override { return (float)bounce; }
@@ -233,6 +243,9 @@ private:
 
 	Callable state_sync_callback;
 	bool state_sync_pending = false;
+	// Set when set_transform hands the solver a kinematic target; cleared by pre_step.
+	// See pre_step for why a target has to be renewed every step.
+	bool kinematic_target_set = false;
 	Callable force_integration_callback;
 	Variant force_integration_userdata;
 

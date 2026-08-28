@@ -451,6 +451,19 @@ void Box3DBodyImpl3D::pre_step() {
 		applied_torque = Vector3();
 		return;
 	}
+	// A KINEMATIC BODY'S VELOCITY LASTS ONE STEP. set_transform derives it from the target
+	// so the body sweeps into whatever is in its way, but Godot only pushes a transform
+	// when it CHANGES -- so the frame a platform stops, no new target arrives and the last
+	// velocity would carry it on for ever. Ending a step with no target set means "stay
+	// put", not "keep going": a platform that stops where it was told is the whole
+	// contract, and one that drifts is worse than one that teleports.
+	if (mode == PhysicsServer3D::BODY_MODE_KINEMATIC) {
+		if (!kinematic_target_set) {
+			b3Body_SetLinearVelocity(body_id, b3Vec3_zero);
+			b3Body_SetAngularVelocity(body_id, b3Vec3_zero);
+		}
+		kinematic_target_set = false;
+	}
 	if (!omit_force_integration) {
 		const Vector3 total_force = applied_force + constant_force;
 		const Vector3 total_torque = applied_torque + constant_torque;

@@ -195,7 +195,34 @@ void Box3DShapedObjectImpl3D::set_transform(const Transform3D& p_transform) {
 	cached_transform = p_transform;
 	if (has_body_id()) {
 		const b3Transform t = godot_to_b3_transform(p_transform);
-		b3Body_SetTransform(body_id, t.p, t.q);
+		// A KINEMATIC BODY SWEEPS; IT DOES NOT TELEPORT. b3Body_SetTransform puts the body
+		// at the target with no motion between here and there, so it passes through
+		// anything in the way: a moving platform slides out from under its cargo and a
+		// closing door shuts through whatever is standing in it. b3Body_SetTargetTransform
+		// is upstream's answer for exactly this -- it derives the velocity that arrives at
+		// the target over one step, so the solver resolves the contacts on the way.
+		//
+		// Only for KINEMATIC bodies. A static body is not supposed to sweep, and a dynamic
+		// one being repositioned really is a teleport.
+		const float step = get_space() != nullptr ? get_space()->get_last_step() : 0.0f;
+		if (_is_kinematic() && step > 0.0f) {
+			b3Body_SetTargetTransform(body_id, t, step, true);
+			_mark_kinematic_target();
+		} else {
+			b3Body_SetTransform(body_id, t.p, t.q);
+		}
+		// A BODY MOVED FROM SCRIPT STILL OWES GODOT A STATE SYNC.
+		//
+		// The sync flag is otherwise raised only by Box3D's move events, and those report
+		// what the SOLVER moved. Nothing about setting a kinematic body's transform from
+		// outside produces one, so the sync callback never runs for it.
+		//
+		// That is not a missing notification, it is a body that visibly does not move.
+		// AnimatableBody3D with sync_to_physics (a moving platform, a powered door)
+		// treats the physics state as the truth and reverts its node to the last
+		// transform the server reported -- so the collider slides open while the panel
+		// stays shut, and the player walks through a door that still looks closed.
+		_notify_state_sync();
 	}
 }
 
