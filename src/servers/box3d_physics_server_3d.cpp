@@ -943,8 +943,12 @@ void Box3DPhysicsServer3D::_joint_make_pin(const RID& p_joint, const RID& p_body
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
-	ERR_FAIL_NULL(body_a);
-	ERR_FAIL_NULL(body_b);
+	// AT LEAST ONE, NOT BOTH. An empty RID on one side is how Godot expresses a joint
+	// anchored to the world (Joint3D with a single node set); rejecting it left the joint
+	// uncreated, so every door in a game hinged to non-physics geometry simply did not
+	// hang -- and the follow-up _hinge_joint_set_param calls then failed too, on a joint
+	// that was never made. Box3DJointImpl3D::rebuild substitutes the space's world anchor.
+	ERR_FAIL_COND(body_a == nullptr && body_b == nullptr);
 
 	auto* joint = memnew(Box3DPinJointImpl3D(body_a, body_b, Transform3D(Basis(), p_local_a), Transform3D(Basis(), p_local_b)));
 	joint->set_rid(p_joint);
@@ -1004,8 +1008,12 @@ void Box3DPhysicsServer3D::_joint_make_hinge(const RID& p_joint, const RID& p_bo
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
-	ERR_FAIL_NULL(body_a);
-	ERR_FAIL_NULL(body_b);
+	// AT LEAST ONE, NOT BOTH. An empty RID on one side is how Godot expresses a joint
+	// anchored to the world (Joint3D with a single node set); rejecting it left the joint
+	// uncreated, so every door in a game hinged to non-physics geometry simply did not
+	// hang -- and the follow-up _hinge_joint_set_param calls then failed too, on a joint
+	// that was never made. Box3DJointImpl3D::rebuild substitutes the space's world anchor.
+	ERR_FAIL_COND(body_a == nullptr && body_b == nullptr);
 
 	// Box3D's revolute joint rotates about the LOCAL Z axis of the joint frames; Godot's
 	// HingeJoint3D convention uses local Z as the hinge axis too (the incoming p_hinge_a/b
@@ -1022,8 +1030,12 @@ void Box3DPhysicsServer3D::_joint_make_hinge_simple(const RID& p_joint, const RI
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
-	ERR_FAIL_NULL(body_a);
-	ERR_FAIL_NULL(body_b);
+	// AT LEAST ONE, NOT BOTH. An empty RID on one side is how Godot expresses a joint
+	// anchored to the world (Joint3D with a single node set); rejecting it left the joint
+	// uncreated, so every door in a game hinged to non-physics geometry simply did not
+	// hang -- and the follow-up _hinge_joint_set_param calls then failed too, on a joint
+	// that was never made. Box3DJointImpl3D::rebuild substitutes the space's world anchor.
+	ERR_FAIL_COND(body_a == nullptr && body_b == nullptr);
 
 	// Build a joint-frame basis that maps local Z to the given hinge axis (shortest-arc
 	// rotation from +Z), since Box3D's revolute joint always rotates about local Z.
@@ -1069,8 +1081,12 @@ void Box3DPhysicsServer3D::_joint_make_slider(const RID& p_joint, const RID& p_b
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
-	ERR_FAIL_NULL(body_a);
-	ERR_FAIL_NULL(body_b);
+	// AT LEAST ONE, NOT BOTH. An empty RID on one side is how Godot expresses a joint
+	// anchored to the world (Joint3D with a single node set); rejecting it left the joint
+	// uncreated, so every door in a game hinged to non-physics geometry simply did not
+	// hang -- and the follow-up _hinge_joint_set_param calls then failed too, on a joint
+	// that was never made. Box3DJointImpl3D::rebuild substitutes the space's world anchor.
+	ERR_FAIL_COND(body_a == nullptr && body_b == nullptr);
 
 	// Box3D's prismatic joint slides along the LOCAL X axis of local frame A, matching
 	// Godot's SliderJoint3D convention (which also slides along local X), so no axis

@@ -29,6 +29,24 @@ public:
 
 	b3WorldId get_world_id() const { return world_id; }
 
+	// The body a joint hangs off when Godot gives it only ONE body.
+	//
+	// A Joint3D with a single node set is anchored to the world, and Godot expresses that
+	// by passing an EMPTY RID for the other side. It is not an edge case: a door hinged to
+	// a doorframe that is not itself a physics body is the everyday use of HingeJoint3D.
+	// Box3D has no such convention -- every joint connects two b3BodyIds -- so the space
+	// keeps one shapeless static body to stand in for the world.
+	//
+	// IDENTITY IS NOT ARBITRARY. With one side null, Godot core hands us that side's frame
+	// in GLOBAL space rather than in any body's local space (Joint3D::_configure_joint
+	// builds local_b from the joint's own global transform when body_b is null), so the
+	// stand-in must sit at the origin unrotated for that frame to mean what it says. Put
+	// it anywhere else and every world-anchored joint is offset by exactly that much.
+	//
+	// Created on first use: most spaces never hold one, and even an empty static body is a
+	// broadphase entry.
+	b3BodyId get_world_anchor();
+
 	RID get_rid() const { return rid; }
 
 	void set_rid(const RID& p_rid) { rid = p_rid; }
@@ -103,6 +121,7 @@ private:
 
 	RID rid;
 	b3WorldId world_id = b3_nullWorldId;
+	b3BodyId world_anchor = b3_nullBodyId;
 	Box3DPhysicsDirectSpaceState3D* direct_state = nullptr;
 	Box3DAreaImpl3D* default_area = nullptr;
 
@@ -114,4 +133,5 @@ private:
 	float last_step = 0.0f;
 	bool active = false;
 	bool flushing_queries = false;
+
 };

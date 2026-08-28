@@ -52,21 +52,32 @@ void Box3DJointImpl3D::set_local_frame_b(const Transform3D& p_frame) {
 void Box3DJointImpl3D::rebuild() {
 	_destroy_joint_id();
 
-	if (body_a == nullptr || body_b == nullptr) {
+	// EITHER side may legitimately be absent: a Joint3D with one node set is anchored to
+	// the world, and Godot says so by passing an empty RID. Both absent is meaningless.
+	if (body_a == nullptr && body_b == nullptr) {
 		return;
 	}
-	if (!body_a->has_body_id() || !body_b->has_body_id()) {
+	if (body_a != nullptr && !body_a->has_body_id()) {
 		return;
 	}
-	if (body_a->get_space() == nullptr) {
+	if (body_b != nullptr && !body_b->has_body_id()) {
+		return;
+	}
+
+	// The space comes from whichever side is real. Both being in DIFFERENT spaces is not
+	// something Godot allows a joint to express, so the first one found is the answer.
+	Box3DSpace3D* space = body_a != nullptr ? body_a->get_space() : body_b->get_space();
+	if (space == nullptr) {
 		return;
 	}
 
 	const b3Transform frame_a = godot_to_b3_transform(local_frame_a);
 	const b3Transform frame_b = godot_to_b3_transform(local_frame_b);
-	const b3WorldId world_id = body_a->get_space()->get_world_id();
+	const b3WorldId world_id = space->get_world_id();
+	const b3BodyId id_a = body_a != nullptr ? body_a->get_body_id() : space->get_world_anchor();
+	const b3BodyId id_b = body_b != nullptr ? body_b->get_body_id() : space->get_world_anchor();
 
-	joint_id = _create_joint_id(world_id, body_a->get_body_id(), body_b->get_body_id(), frame_a, frame_b);
+	joint_id = _create_joint_id(world_id, id_a, id_b, frame_a, frame_b);
 
 	if (has_joint_id()) {
 		b3Joint_SetCollideConnected(joint_id, !collision_disabled);

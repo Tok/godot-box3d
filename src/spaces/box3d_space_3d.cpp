@@ -25,6 +25,19 @@ Box3DSpace3D::Box3DSpace3D() {
 	direct_state->set_space(this);
 }
 
+b3BodyId Box3DSpace3D::get_world_anchor() {
+	if (B3_IS_NON_NULL(world_anchor)) {
+		return world_anchor;
+	}
+	b3BodyDef def = b3DefaultBodyDef();
+	def.type = b3_staticBody;
+	// Identity, deliberately -- see the header. No shapes and no userData: nothing may
+	// ever report a contact or a query hit against this body, it exists only so a
+	// world-anchored joint has something to be anchored to.
+	world_anchor = b3CreateBody(world_id, &def);
+	return world_anchor;
+}
+
 Box3DSpace3D::~Box3DSpace3D() {
 	if (direct_state != nullptr) {
 		memdelete(direct_state);
