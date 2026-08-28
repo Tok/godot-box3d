@@ -181,7 +181,29 @@ b3ShapeId create_box3d_shape(
 } // namespace
 
 Box3DShapedObjectImpl3D::~Box3DShapedObjectImpl3D() {
+	// Erase the back-pointers first: after this destructor the shapes' `owners`
+	// entries would dangle (shape impls usually outlive bodies — a Shape3D
+	// resource is freed on its own schedule).
+	for (uint32_t i = 0; i < shapes.size(); i++) {
+		if (Box3DShapeImpl3D* shape = shapes[i].get_shape()) {
+			shape->remove_owner(this);
+		}
+	}
 	_destroy_body_id();
+}
+
+void Box3DShapedObjectImpl3D::_release_shape_owner(Box3DShapeImpl3D* p_shape) {
+	if (p_shape == nullptr) {
+		return;
+	}
+	// The same shared shape can be attached at several indices; the owner entry
+	// goes only when the LAST instance of it here is gone.
+	for (uint32_t i = 0; i < shapes.size(); i++) {
+		if (shapes[i].get_shape() == p_shape) {
+			return;
+		}
+	}
+	p_shape->remove_owner(this);
 }
 
 Transform3D Box3DShapedObjectImpl3D::get_transform() const {
@@ -248,18 +270,25 @@ void Box3DShapedObjectImpl3D::remove_shape(const Box3DShapeImpl3D* p_shape) {
 
 void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 	ERR_FAIL_INDEX(p_index, (int32_t)shapes.size());
+	Box3DShapeImpl3D* removed = shapes[p_index].get_shape();
 	_destroy_shape_instance(shapes[p_index]);
 	shapes.remove_at(p_index);
+	_release_shape_owner(removed);
 	for (uint32_t i = p_index; i < shapes.size(); i++) {
 		shapes[i].set_index(i);
 	}
+	_stamp_shape_indices(p_index);
 	_shapes_changed();
 }
 
 void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_shape) {
 	ERR_FAIL_INDEX(p_index, (int32_t)shapes.size());
+	Box3DShapeImpl3D* replaced = shapes[p_index].get_shape();
 	_destroy_shape_instance(shapes[p_index]);
 	shapes[p_index].set_shape(p_shape);
+	if (replaced != p_shape) {
+		_release_shape_owner(replaced);
+	}
 	if (has_body_id()) {
 		_create_shape_instance(shapes[p_index]);
 	}
@@ -269,6 +298,9 @@ void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_sha
 void Box3DShapedObjectImpl3D::clear_shapes() {
 	for (int32_t i = (int32_t)shapes.size() - 1; i >= 0; i--) {
 		_destroy_shape_instance(shapes[i]);
+		if (Box3DShapeImpl3D* shape = shapes[i].get_shape()) {
+			shape->remove_owner(this);
+		}
 	}
 	shapes.clear();
 	_shapes_changed();

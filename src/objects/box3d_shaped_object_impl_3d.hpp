@@ -34,6 +34,15 @@ public:
 
 	void remove_shape(int32_t p_index);
 
+private:
+	// Drop this object from p_shape's owner set once no instance here uses the
+	// shape any more. add_owner had no matching call anywhere: every (body,
+	// shape) pair ever attached stayed in the shape's `owners` HashSet for the
+	// shape's whole life — stale on detach, dangling after the body freed.
+	void _release_shape_owner(Box3DShapeImpl3D* p_shape);
+
+public:
+
 	void set_shape(int32_t p_index, Box3DShapeImpl3D* p_shape);
 
 	void clear_shapes();
