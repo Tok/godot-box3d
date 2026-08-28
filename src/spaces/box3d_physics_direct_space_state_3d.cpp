@@ -55,7 +55,13 @@ bool overlap_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 	PhysicsServer3DExtensionShapeResult& result = ctx->results[ctx->count];
 	result.rid = object->get_rid();
 	result.collider_id = object->get_instance_id();
-	result.shape = 0;
+	// THE POINTER, NOT JUST THE ID. Godot builds the result dictionary a caller sees from
+	// this field directly -- `d["collider"] = result.collider` -- and does NOT resolve it
+	// from collider_id. Leave it and every query answers with a null collider while
+	// position, normal, rid and collider_id are all perfectly correct, so the query looks
+	// like it worked. See _intersect_ray for what that costs.
+	result.collider = engine_object_from_id(object->get_instance_id());
+	result.shape = b3_get_shape_index(p_shape_id);
 	ctx->count++;
 	return true;
 }
@@ -180,7 +186,18 @@ bool Box3DPhysicsDirectSpaceState3D::_intersect_ray(
 	p_result->normal = b3_to_godot(context.normal);
 	p_result->rid = object->get_rid();
 	p_result->collider_id = object->get_instance_id();
-	p_result->shape = 0;
+	// GODOT READS THE POINTER, NOT THE ID. PhysicsDirectSpaceState3D builds the dictionary
+	// a caller actually sees with `d["collider"] = inters.collider`, straight from this
+	// field; it never resolves collider_id itself. Every other backend fills it, so it
+	// reads as part of the struct rather than as work -- and leaving it null does not
+	// error, does not warn, and does not disturb position, normal, rid, shape or
+	// collider_id, all of which stay correct.
+	//
+	// So every ray in the game answers "I hit something, at exactly here, and it is
+	// nothing." Any code shaped like `if (hit["collider"] is Door d)` silently matches
+	// nothing, which is a game where the action key stops working and no log says why.
+	p_result->collider = engine_object_from_id(object->get_instance_id());
+	p_result->shape = b3_get_shape_index(context.shape_id);
 	return true;
 }
 
