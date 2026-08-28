@@ -128,6 +128,16 @@ void Box3DSpace3D::step(float p_step) {
 	b3World_GetJointEvents(world_id);
 }
 
+int Box3DSpace3D::get_awake_body_count() const {
+	int awake = 0;
+	for (const Box3DBodyImpl3D* body : bodies) {
+		if (body->has_body_id() && b3Body_IsAwake(body->get_body_id())) {
+			awake++;
+		}
+	}
+	return awake;
+}
+
 // Godot walks areas highest priority first, so a REPLACE there wins; ties stay stable.
 struct AreaPriorityComparator {
 	bool operator()(Box3DAreaImpl3D* p_a, Box3DAreaImpl3D* p_b) const {

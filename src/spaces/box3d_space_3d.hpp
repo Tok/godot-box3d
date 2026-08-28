@@ -100,6 +100,12 @@ public:
 	// Resolves the areas overlapping a body into the gravity and damping it should feel.
 	AreaOverrides compute_area_overrides(Box3DBodyImpl3D* p_body) const;
 
+	// How many of this space's bodies are AWAKE. Box3D's own b3Counters has no such
+	// field -- bodyCount is every body in the world, asleep or not -- so INFO_ACTIVE_OBJECTS
+	// answered with it could never fall, and a pile that never sleeps read exactly like one
+	// that slept instantly. Counted body by body; only the monitor asks for it.
+	int get_awake_body_count() const;
+
 private:
 	struct PendingAreaEvent {
 		Callable callback;

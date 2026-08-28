@@ -1389,7 +1389,12 @@ int32_t Box3DPhysicsServer3D::_get_process_info(PhysicsServer3D::ProcessInfo p_p
 		const b3Counters counters = b3World_GetCounters(space->get_world_id());
 		switch (p_process_info) {
 			case PhysicsServer3D::INFO_ACTIVE_OBJECTS:
-				total += counters.bodyCount;
+				// ACTIVE MEANS AWAKE. b3Counters has no awake-body field -- bodyCount is
+				// every body in the world -- so answering with it made the monitor a body
+				// census that could never fall, and a pile of a thousand drinks that never
+				// sleeps read exactly like one that slept the instant it landed. Every
+				// other server here reports the awake count; so does this one now.
+				total += space->get_awake_body_count();
 				break;
 			case PhysicsServer3D::INFO_COLLISION_PAIRS:
 				total += counters.contactCount;
